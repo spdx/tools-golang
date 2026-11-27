@@ -18,9 +18,7 @@ type Annotator struct {
 // UnmarshalJSON takes an annotator in the typical one-line format and parses it into an Annotator struct.
 // This function is also used when unmarshalling YAML
 func (a *Annotator) UnmarshalJSON(data []byte) error {
-	// annotator will simply be a string
-	annotatorStr := string(data)
-	annotatorStr = strings.Trim(annotatorStr, "\"")
+	annotatorStr := jsonString(data)
 
 	annotatorFields := strings.SplitN(annotatorStr, ":", 2)
 

@@ -1,9 +1,12 @@
 package json
 
 import (
+	"bytes"
 	"os"
 	"testing"
 
+	"github.com/spdx/tools-golang/spdx"
+	"github.com/spdx/tools-golang/spdx/v2/common"
 	"github.com/spdx/tools-golang/spdx/v3/v3_0"
 )
 
@@ -112,5 +115,54 @@ func TestReadNullPackage(t *testing.T) {
 				t.Errorf("error reading %s: %v", filename, err)
 			}
 		})
+	}
+}
+
+// TestReadWriteRoundTripAgents tests that agent names written by Write, with its default
+// HTML escaping, are read back unchanged
+func TestReadWriteRoundTripAgents(t *testing.T) {
+	name := `AT&T <info@att.example> "JJ"`
+	doc := &spdx.Document{
+		SPDXVersion:       spdx.Version,
+		DataLicense:       spdx.DataLicense,
+		SPDXIdentifier:    "DOCUMENT",
+		DocumentName:      "agents",
+		DocumentNamespace: "https://example.com/agents",
+		CreationInfo: &spdx.CreationInfo{
+			Creators: []common.Creator{{CreatorType: "Organization", Creator: name}},
+			Created:  "2026-01-01T00:00:00Z",
+		},
+		Packages: []*spdx.Package{{
+			PackageName:           "p",
+			PackageSPDXIdentifier: "p",
+			PackageSupplier:       &common.Supplier{SupplierType: "Organization", Supplier: name},
+			PackageOriginator:     &common.Originator{OriginatorType: "Organization", Originator: name},
+		}},
+		Annotations: []*spdx.Annotation{{
+			Annotator:         common.Annotator{AnnotatorType: "Organization", Annotator: name},
+			AnnotationDate:    "2026-01-01T00:00:00Z",
+			AnnotationType:    "OTHER",
+			AnnotationComment: "c",
+		}},
+	}
+
+	var buf bytes.Buffer
+	if err := Write(doc, &buf); err != nil {
+		t.Fatalf("error writing document: %v", err)
+	}
+	got, err := Read(&buf)
+	if err != nil {
+		t.Fatalf("error reading document: %v", err)
+	}
+
+	for field, value := range map[string]string{
+		"creator":    got.CreationInfo.Creators[0].Creator,
+		"supplier":   got.Packages[0].PackageSupplier.Supplier,
+		"originator": got.Packages[0].PackageOriginator.Originator,
+		"annotator":  got.Annotations[0].Annotator.Annotator,
+	} {
+		if value != name {
+			t.Errorf("%s = %q, want %q", field, value, name)
+		}
 	}
 }

@@ -20,8 +20,7 @@ type Creator struct {
 // UnmarshalJSON takes an annotator in the typical one-line format and parses it into a Creator struct.
 // This function is also used when unmarshalling YAML
 func (c *Creator) UnmarshalJSON(data []byte) error {
-	str := string(data)
-	str = strings.Trim(str, "\"")
+	str := jsonString(data)
 	fields := strings.SplitN(str, ":", 2)
 
 	if len(fields) != 2 {

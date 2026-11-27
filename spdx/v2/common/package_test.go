@@ -1,6 +1,9 @@
 package common
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestOriginator_UnmarshalJSON(t *testing.T) {
 	tt := []struct {
@@ -85,5 +88,48 @@ func TestOriginator_MarshalJSON(t *testing.T) {
 				t.Errorf("Originator.MarshalJSON() error = %v, wantErr %v", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+func TestAgentUnmarshalJSONDecodesEscapes(t *testing.T) {
+	tt := []struct {
+		name string
+		data string
+		want string
+	}{
+		{"html escapes from json.Write", `"Organization: AT\u0026T \u003cinfo@att.example\u003e"`, "AT&T <info@att.example>"},
+		{"escaped quotes", `"Person: Jane Doe \"JJ\""`, `Jane Doe "JJ"`},
+		{"escaped non-ASCII", `"Person: Jos\u00e9 Garc\u00eda"`, "José García"},
+		{"surrogate pair and escaped slash", `"Organization: ACME \ud83d\ude80 (https:\/\/acme.example)"`, "ACME \U0001F680 (https://acme.example)"},
+		{"escaped backslash is decoded once", `"Organization: Foo\\u0026Bar"`, `Foo\u0026Bar`},
+		{"no escapes", `"Organization: SPDX"`, "SPDX"},
+	}
+
+	for _, tc := range tt {
+		t.Run(tc.name, func(t *testing.T) {
+			var s Supplier
+			var o Originator
+			var c Creator
+			var a Annotator
+			for _, u := range []interface{ UnmarshalJSON([]byte) error }{&s, &o, &c, &a} {
+				if err := u.UnmarshalJSON([]byte(tc.data)); err != nil {
+					t.Fatalf("%T.UnmarshalJSON(%s) error = %v", u, tc.data, err)
+				}
+			}
+			got := map[string]string{"Supplier": s.Supplier, "Originator": o.Originator, "Creator": c.Creator, "Annotator": a.Annotator}
+			for typ, value := range got {
+				if value != tc.want {
+					t.Errorf("%s.UnmarshalJSON(%s) = %q, want %q", typ, tc.data, value, tc.want)
+				}
+			}
+		})
+	}
+}
+
+func TestAgentUnmarshalJSONNonString(t *testing.T) {
+	var c Creator
+	err := c.UnmarshalJSON([]byte("123"))
+	if err == nil || !strings.Contains(err.Error(), "'123'") {
+		t.Errorf("Creator.UnmarshalJSON(123) error = %v, want one naming '123'", err)
 	}
 }
