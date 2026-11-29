@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"math"
 	"strings"
 	"unicode"
 )
@@ -23,7 +24,9 @@ func ReadTagValues(content io.Reader) ([]TagValuePair, error) {
 	r := &tvReader{}
 
 	scanner := bufio.NewScanner(content)
-	scanner.Split(scanLines)
+	// a line can be any length; the default scanner stops at 64 KiB
+	scanner.Buffer(nil, math.MaxInt)
+	scanner.Split((&lineSplitter{}).scanLines)
 	for scanner.Scan() {
 		// read each line, one by one
 		err := r.readNextLine(scanner.Text())
@@ -51,24 +54,35 @@ func ReadTagValues(content io.Reader) ([]TagValuePair, error) {
 	return exportedTVList, nil
 }
 
-// scanLines is bufio.ScanLines, except that a lone "\r" also ends a line, so
-// files with classic Mac line endings are read like any other.
-func scanLines(data []byte, atEOF bool) (advance int, token []byte, err error) {
+// lineSplitter splits like bufio.ScanLines, except that a lone "\r" also ends
+// a line, so files with classic Mac line endings are read like any other.
+type lineSplitter struct {
+	searched int // bytes of the pending line already checked for a line break
+}
+
+func (s *lineSplitter) scanLines(data []byte, atEOF bool) (advance int, token []byte, err error) {
 	if atEOF && len(data) == 0 {
 		return 0, nil, nil
 	}
-	i := bytes.IndexAny(data, "\r\n")
+	// skip what was checked before, so a long line read in small chunks stays linear
+	i := bytes.IndexAny(data[s.searched:], "\r\n")
+	if i >= 0 {
+		i += s.searched
+	}
+	s.searched = 0
 	switch {
 	case i < 0:
 		if atEOF {
 			return len(data), data, nil
 		}
+		s.searched = len(data)
 		return 0, nil, nil // request more data
 	case data[i] == '\n':
 		return i + 1, data[:i], nil
 	case i+1 < len(data) && data[i+1] == '\n':
 		return i + 2, data[:i], nil // "\r\n"
 	case i+1 == len(data) && !atEOF:
+		s.searched = i
 		return 0, nil, nil // a "\n" may follow
 	default:
 		return i + 1, data[:i], nil
