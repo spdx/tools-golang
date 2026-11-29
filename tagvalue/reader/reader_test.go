@@ -594,3 +594,16 @@ func TestReadyIgnoresSpacesAfterEndOfValue(t *testing.T) {
 		t.Errorf("expected empty string for currentValue, got %s", reader.currentValue)
 	}
 }
+
+func TestReadTagValuesLongLine(t *testing.T) {
+	for _, n := range []int{70_000, 1 << 20} {
+		long := strings.Repeat("a", n)
+		pairs, err := ReadTagValues(strings.NewReader("PackageComment: <text>" + long + "</text>\nPackageName: x\n"))
+		if err != nil {
+			t.Fatalf("line of %d bytes: %v", n, err)
+		}
+		if len(pairs) != 2 || pairs[0].Value != long || pairs[1].Value != "x" {
+			t.Fatalf("line of %d bytes: got %d pairs", n, len(pairs))
+		}
+	}
+}
