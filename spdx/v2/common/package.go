@@ -3,11 +3,21 @@
 package common
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
 	"github.com/spdx/tools-golang/json/marshal"
 )
+
+// jsonString decodes a JSON string value; other values are returned as-is for the caller's error.
+func jsonString(data []byte) string {
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return string(data)
+	}
+	return s
+}
 
 type Supplier struct {
 	// can be "NOASSERTION"
@@ -19,9 +29,7 @@ type Supplier struct {
 // UnmarshalJSON takes a supplier in the typical one-line format and parses it into a Supplier struct.
 // This function is also used when unmarshalling YAML
 func (s *Supplier) UnmarshalJSON(data []byte) error {
-	// the value is just a string presented as a slice of bytes
-	supplierStr := string(data)
-	supplierStr = strings.Trim(supplierStr, "\"")
+	supplierStr := jsonString(data)
 
 	if supplierStr == "NOASSERTION" {
 		s.Supplier = supplierStr
@@ -62,9 +70,7 @@ type Originator struct {
 // UnmarshalJSON takes an originator in the typical one-line format and parses it into an Originator struct.
 // This function is also used when unmarshalling YAML
 func (o *Originator) UnmarshalJSON(data []byte) error {
-	// the value is just a string presented as a slice of bytes
-	originatorStr := string(data)
-	originatorStr = strings.Trim(originatorStr, "\"")
+	originatorStr := jsonString(data)
 
 	if originatorStr == "NOASSERTION" {
 		o.Originator = originatorStr
