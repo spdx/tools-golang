@@ -608,7 +608,6 @@ func (c *documentConverter) convert23package(pkg *v2_3.Package) AnyPackage {
 		Version:             pkg.PackageVersion,
 		DownloadLocation:    c.convert23uri(pkg.PackageDownloadLocation),
 		HomePage:            c.convert23uri(pkg.PackageHomePage),
-		PackageURL:          c.convert23packageUrl(pkg.PackageExternalReferences),
 		SourceInfo:          pkg.PackageSourceInfo,
 	}
 
@@ -739,15 +738,6 @@ func (c *documentConverter) logDropped(value any) {
 		return
 	}
 	_, _ = fmt.Fprintf(os.Stderr, "dropped: %v", value)
-}
-
-func (c *documentConverter) convert23packageUrl(references []*v2_3.PackageExternalReference) ld.URI {
-	for _, ref := range references {
-		if ref != nil && ref.RefType == common.TypePackageManagerPURL {
-			return c.convert23uri(ref.Locator)
-		}
-	}
-	return ""
 }
 
 func (c *documentConverter) convert23purpose(purpose string) SoftwarePurpose {
