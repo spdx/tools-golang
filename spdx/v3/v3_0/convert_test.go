@@ -1,6 +1,7 @@
 package v3_0
 
 import (
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"strings"
@@ -376,4 +377,172 @@ func elementSortKey(v any, depth int) string {
 
 func first[T1, T2 any](v1 T1, _ T2) T1 {
 	return v1
+}
+
+func Test_convert23agent(t *testing.T) {
+	tests := []struct {
+		name     string
+		typ      string
+		value    string
+		expected AnyAgent
+	}{
+		{
+			name:     "unknown type with parenthesized email",
+			typ:      "Vendor",
+			value:    "Daniel Stenberg (daniel@haxx.se)",
+			expected: nil,
+		},
+		{
+			name:     "unknown type with angle-bracket email",
+			typ:      "Vendor",
+			value:    "Daniel Stenberg <daniel@haxx.se>",
+			expected: nil,
+		},
+		{
+			name:     "empty type with email",
+			typ:      "",
+			value:    "Daniel Stenberg (daniel@haxx.se)",
+			expected: nil,
+		},
+		{
+			name:     "unknown type without email",
+			typ:      "Vendor",
+			value:    "Daniel Stenberg",
+			expected: nil,
+		},
+		{
+			name:     "unknown type with email only",
+			typ:      "Vendor",
+			value:    "(daniel@haxx.se)",
+			expected: nil,
+		},
+		{
+			name:  "person with email",
+			typ:   "Person",
+			value: "Jane Doe (jane@example.com)",
+			expected: &Person{
+				Name:                "Jane Doe",
+				ExternalIdentifiers: externalIdentifierListEmail("jane@example.com"),
+			},
+		},
+		{
+			name:  "organization with angle-bracket email",
+			typ:   "Organization",
+			value: "Example Corp <sec@example.com>",
+			expected: &Organization{
+				Name:                "Example Corp",
+				ExternalIdentifiers: externalIdentifierListEmail("sec@example.com"),
+			},
+		},
+		{
+			name:  "tool with email",
+			typ:   "Tool",
+			value: "syft (tools@example.com)",
+			expected: &SoftwareAgent{
+				Name:                "syft",
+				ExternalIdentifiers: externalIdentifierListEmail("tools@example.com"),
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := newTestConverter()
+			got := c.convert23agent(tt.typ, tt.value)
+			if tt.expected == nil {
+				require.Nil(t, got)
+				return
+			}
+			require.NotNil(t, got)
+			diff := cmp.Diff(tt.expected, got, diffOpts()...)
+			require.Emptyf(t, diff, "mismatch (-want +got):\n%s", diff)
+		})
+	}
+}
+
+func Test_From_v2_3_unknownAgentTypesWithEmail(t *testing.T) {
+	t.Run("all agent fields with unknown or empty types", func(t *testing.T) {
+		v2doc := spdx.Document{
+			SPDXVersion:       "SPDX-2.3",
+			DataLicense:       "CC0-1.0",
+			SPDXIdentifier:    "DOCUMENT",
+			DocumentName:      "demo",
+			DocumentNamespace: "https://example.com/spdx/demo",
+			CreationInfo: &spdx.CreationInfo{
+				Created: "2025-01-15T10:30:00Z",
+				Creators: []spdx.Creator{
+					{CreatorType: "Vendor", Creator: "Unknown Creator (creator@example.com)"},
+					{CreatorType: "Person", Creator: "Valid Creator (valid@example.com)"},
+				},
+			},
+			Packages: []*spdx.Package{
+				{
+					PackageName:             "curl",
+					PackageSPDXIdentifier:   "Package-curl",
+					PackageVersion:          "8.11.1",
+					PackageDownloadLocation: "NOASSERTION",
+					PackageSupplier:         &spdx.Supplier{SupplierType: "Vendor", Supplier: "Daniel Stenberg (daniel@haxx.se)"},
+					PackageOriginator:       &spdx.Originator{OriginatorType: "", Originator: "Origin <origin@example.com>"},
+				},
+			},
+			Annotations: []*spdx.Annotation{
+				{
+					AnnotationSPDXIdentifier: spdx.DocElementID{ElementRefID: "Package-curl"},
+					AnnotationType:           "REVIEW",
+					AnnotationDate:           "2025-01-15T10:30:00Z",
+					AnnotationComment:        "checked",
+					Annotator:                spdx.Annotator{AnnotatorType: "Unknown", Annotator: "Reviewer (rev@example.com)"},
+				},
+			},
+		}
+
+		var v3doc Document
+		From_v2_3(v2doc, &v3doc)
+
+		pkgs := v3doc.Elements.Packages()
+		require.Len(t, pkgs, 1)
+		require.Nil(t, pkgs[0].GetSuppliedBy())
+		require.Empty(t, pkgs[0].GetOriginatedBy())
+
+		require.NotNil(t, v3doc.CreationInfo)
+		require.Len(t, v3doc.CreationInfo.GetCreatedBy(), 1)
+		require.Equal(t, "Valid Creator", v3doc.CreationInfo.GetCreatedBy()[0].GetName())
+
+		anns := v3doc.Elements.Annotations()
+		require.Len(t, anns, 1)
+		require.Empty(t, anns[0].GetCreationInfo().GetCreatedBy())
+	})
+
+	t.Run("json unmarshaled non-standard supplier prefix", func(t *testing.T) {
+		const raw = `{
+			"spdxVersion": "SPDX-2.3",
+			"dataLicense": "CC0-1.0",
+			"SPDXID": "SPDXRef-DOCUMENT",
+			"name": "curl",
+			"documentNamespace": "https://example.com/spdx/curl-8.11.1",
+			"creationInfo": {
+				"created": "2025-01-15T10:30:00Z",
+				"creators": ["Tool: syft-1.18.0"]
+			},
+			"packages": [
+				{
+					"name": "curl",
+					"SPDXID": "SPDXRef-Package-curl",
+					"versionInfo": "8.11.1",
+					"downloadLocation": "NOASSERTION",
+					"supplier": "Vendor: Daniel Stenberg (daniel@haxx.se)"
+				}
+			]
+		}`
+
+		var v2doc spdx.Document
+		require.NoError(t, json.Unmarshal([]byte(raw), &v2doc))
+
+		var v3doc Document
+		From_v2_3(v2doc, &v3doc)
+
+		pkgs := v3doc.Elements.Packages()
+		require.Len(t, pkgs, 1)
+		require.Nil(t, pkgs[0].GetSuppliedBy())
+	})
 }

@@ -457,6 +457,7 @@ func (c *documentConverter) convert23agent(typ, name string) AnyAgent {
 		}
 	default:
 		c.logDropped(fmt.Sprintf("unknown agent type: %v with value: %v", typ, name))
+		return nil
 	}
 	if emailValue != "" {
 		out.SetExternalIdentifiers(externalIdentifierListEmail(emailValue))
