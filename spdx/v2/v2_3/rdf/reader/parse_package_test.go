@@ -321,6 +321,19 @@ func Test_rdfParser2_3_getPrimaryPackagePurpose(t *testing.T) {
 	if value != "" {
 		t.Errorf("expected invalid primary package purpose to be empty. got: '%s'", value)
 	}
+
+	// TestCase 4: full URIs using the ontology and specification names
+	for uri, expected := range map[string]string{
+		"http://spdx.org/rdf/terms#purpose_library":         "LIBRARY",
+		"http://spdx.org/rdf/terms#purpose_operatingSystem": "OPERATING-SYSTEM",
+		"http://spdx.org/rdf/terms#packagePurpose_library":  "LIBRARY",
+		"http://spdx.org/rdf/terms#purpose_invalid":         "",
+	} {
+		value = getPrimaryPackagePurpose(uri)
+		if value != expected {
+			t.Errorf("expected primary package purpose of %s to be '%s'. got: '%s'", uri, expected, value)
+		}
+	}
 }
 
 func Test_rdfParser2_3_getPackageFromNode(t *testing.T) {
