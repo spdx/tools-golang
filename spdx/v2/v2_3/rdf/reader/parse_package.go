@@ -5,6 +5,7 @@ package reader
 import (
 	"fmt"
 	"strings"
+	"unicode"
 
 	gordfParser "github.com/spdx/gordf/rdfloader/parser"
 	"github.com/spdx/tools-golang/spdx/v2/common"
@@ -219,8 +220,18 @@ func (parser *rdfParser2_3) getPackageExternalRef(node *gordfParser.Node) (exter
 }
 
 func getPrimaryPackagePurpose(purpose string) string {
-	value := strings.ReplaceAll(purpose, "packagePurpose_", "")
-	value = strings.ReplaceAll(value, "_", "-")
+	value := getLastPartOfURI(purpose)
+	value = strings.TrimPrefix(value, "packagePurpose_")
+	value = strings.TrimPrefix(value, "purpose_")
+	// the SPDX 2.3 ontology spells OPERATING-SYSTEM as purpose_operatingSystem
+	var sb strings.Builder
+	for _, r := range value {
+		if unicode.IsUpper(r) && sb.Len() > 0 {
+			sb.WriteRune('-')
+		}
+		sb.WriteRune(r)
+	}
+	value = strings.ReplaceAll(sb.String(), "_", "-")
 	value = strings.ToUpper(value)
 	switch value {
 	case "APPLICATION", "FRAMEWORK", "LIBRARY", "CONTAINER", "OPERATING-SYSTEM", "DEVICE", "FIRMWARE", "SOURCE", "ARCHIVE", "FILE", "INSTALL", "OTHER":
