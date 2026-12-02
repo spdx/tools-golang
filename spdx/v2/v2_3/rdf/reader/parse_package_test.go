@@ -753,6 +753,17 @@ func Test_setDocumentLocationFromURI(t *testing.T) {
 		t.Errorf("expected: %v, got: %v", expectedDocumentLocation, gotDocumentLocation)
 	}
 
+	// TestCase 4: valid scp-like Git download location
+	inputURI = "git+git@git.myproject.org:MyProject"
+	pkg = &spdx.Package{}
+	err = setDocumentLocationFromURI(pkg, inputURI)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if pkg.PackageDownloadLocation != inputURI {
+		t.Errorf("expected: %v, got: %v", inputURI, pkg.PackageDownloadLocation)
+	}
+
 	// TestCase 3: invalid uri
 	inputURI = " "
 	pkg = &spdx.Package{}
