@@ -58,6 +58,30 @@ func TestValidDocumentPassesValidation(t *testing.T) {
 	}
 }
 
+func TestDocumentNamespaceWithFragmentFailsValidation(t *testing.T) {
+	doc := &spdx.Document{
+		SPDXVersion:       spdx.Version,
+		DataLicense:       spdx.DataLicense,
+		SPDXIdentifier:    common.ElementID("DOCUMENT"),
+		CreationInfo:      &spdx.CreationInfo{},
+		DocumentNamespace: "https://example.org/test#fragment",
+		Packages: []*spdx.Package{
+			{PackageName: "pkg1", PackageSPDXIdentifier: "p1"},
+		},
+		Relationships: []*spdx.Relationship{
+			{
+				RefA:         common.MakeDocElementID("", "DOCUMENT"),
+				RefB:         common.MakeDocElementID("", "p1"),
+				Relationship: "DESCRIBES",
+			},
+		},
+	}
+
+	if err := ValidateDocument(doc); err == nil {
+		t.Fatalf("expected non-nil error, got nil")
+	}
+}
+
 func TestInvalidDocumentFailsValidation(t *testing.T) {
 	// set up document and some packages and relationships
 	doc := &spdx.Document{

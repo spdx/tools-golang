@@ -3,15 +3,20 @@ package spdxlib
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/spdx/tools-golang/spdx"
 	"github.com/spdx/tools-golang/spdx/v2/common"
 )
 
 // ValidateDocument returns an error if the Document is found to be invalid, or nil if the Document is valid.
-// Currently, this only verifies that all Element IDs mentioned in Relationships exist in the Document as either a
-// Package or an UnpackagedFile.
+// Currently, this verifies that the document namespace contains no fragment and that all Element IDs mentioned in
+// Relationships exist in the Document as either a Package or an UnpackagedFile.
 func ValidateDocument(doc *spdx.Document) error {
+	if strings.Contains(doc.DocumentNamespace, "#") {
+		return fmt.Errorf("document namespace must not contain a URI fragment: %s", doc.DocumentNamespace)
+	}
+
 	// cache a map of package IDs for quick lookups
 	validElementIDs := make(map[common.ElementID]bool)
 	for _, docPackage := range doc.Packages {
