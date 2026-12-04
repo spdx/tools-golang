@@ -256,6 +256,44 @@ func Test_convertCommentedPackageURL(t *testing.T) {
 	require.Equal(t, "provenance comment", idents[0].GetComment())
 }
 
+func Test_convertUsesFirstUncommentedPackageURL(t *testing.T) {
+	d := &Document{}
+	From_v2_3(spdx.Document{
+		Packages: []*spdx.Package{
+			{
+				PackageSPDXIdentifier: "pkg-1",
+				PackageName:           "pkg-1",
+				PackageExternalReferences: []*spdx.PackageExternalReference{
+					{
+						Category:           common.CategoryPackageManager,
+						RefType:            common.TypePackageManagerPURL,
+						Locator:            "pkg:golang/example.com/commented@v1.0.0",
+						ExternalRefComment: "provenance comment",
+					},
+					{
+						Category: common.CategoryPackageManager,
+						RefType:  common.TypePackageManagerPURL,
+						Locator:  "pkg:golang/example.com/foo@v1.0.0",
+					},
+				},
+			},
+		},
+	}, d)
+
+	var pkg *Package
+	for _, e := range d.Elements {
+		if p, ok := e.(*Package); ok {
+			pkg = p
+		}
+	}
+	require.NotNil(t, pkg)
+	require.Equal(t, "pkg:golang/example.com/foo@v1.0.0", string(pkg.PackageURL))
+	idents := pkg.ExternalIdentifiers.ExternalIdentifiers()
+	require.Len(t, idents, 1)
+	require.Equal(t, "pkg:golang/example.com/commented@v1.0.0", idents[0].GetIdentifier())
+	require.Equal(t, "provenance comment", idents[0].GetComment())
+}
+
 func Test_documentConversion(t *testing.T) {
 	expected := v301doc()
 
