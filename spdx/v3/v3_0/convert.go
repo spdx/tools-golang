@@ -608,24 +608,23 @@ func (c *documentConverter) convert23package(pkg *v2_3.Package) AnyPackage {
 		Version:             pkg.PackageVersion,
 		DownloadLocation:    c.convert23uri(pkg.PackageDownloadLocation),
 		HomePage:            c.convert23uri(pkg.PackageHomePage),
-		PackageURL:          c.convert23packageUrl(pkg.PackageExternalReferences),
 		SourceInfo:          pkg.PackageSourceInfo,
 	}
 
-	// move the first valid PURL to the PackageURL field
-	for _, ident := range out.ExternalIdentifiers.ExternalIdentifiers() {
-		if ident.GetType() == ExternalIdentifierType_PackageURL {
-			if ident.GetComment() != "" {
-				continue
-			}
-			purl := URI(ident.GetIdentifier())
-			if purl.Validate() == nil {
-				out.PackageURL = purl
-				out.ExternalIdentifiers = slices.DeleteFunc(out.ExternalIdentifiers, func(identifier AnyExternalIdentifier) bool {
-					return identifier.GetIdentifier() == string(purl)
-				})
-				break
-			}
+	// Move the first usable external PURL reference to the PackageURL field.
+	for _, ref := range pkg.PackageExternalReferences {
+		if ref == nil || ref.RefType != common.TypePackageManagerPURL || ref.ExternalRefComment != "" {
+			continue
+		}
+		purl := c.convert23uri(ref.Locator)
+		if purl.Validate() == nil {
+			out.PackageURL = purl
+			out.ExternalIdentifiers = slices.DeleteFunc(out.ExternalIdentifiers, func(identifier AnyExternalIdentifier) bool {
+				return identifier.GetType() == ExternalIdentifierType_PackageURL &&
+					identifier.GetIdentifier() == string(purl) &&
+					identifier.GetComment() == ""
+			})
+			break
 		}
 	}
 
@@ -739,15 +738,6 @@ func (c *documentConverter) logDropped(value any) {
 		return
 	}
 	_, _ = fmt.Fprintf(os.Stderr, "dropped: %v", value)
-}
-
-func (c *documentConverter) convert23packageUrl(references []*v2_3.PackageExternalReference) ld.URI {
-	for _, ref := range references {
-		if ref != nil && ref.RefType == common.TypePackageManagerPURL {
-			return c.convert23uri(ref.Locator)
-		}
-	}
-	return ""
 }
 
 func (c *documentConverter) convert23purpose(purpose string) SoftwarePurpose {
