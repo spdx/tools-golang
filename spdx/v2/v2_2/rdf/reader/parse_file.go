@@ -181,7 +181,7 @@ func (parser *rdfParser2_2) getFileTypeFromUri(uri string) (string, error) {
 	if !strings.HasPrefix(lastPart, "fileType_") {
 		return "", fmt.Errorf("fileType Uri must begin with fileTYpe_. found: %s", lastPart)
 	}
-	return strings.TrimPrefix(lastPart, "fileType_"), nil
+	return strings.ToUpper(strings.TrimPrefix(lastPart, "fileType_")), nil
 }
 
 // populates parser.doc.Files by a list of files which are not
