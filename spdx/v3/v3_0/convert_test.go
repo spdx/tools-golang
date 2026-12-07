@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/spdx/tools-golang/spdx"
+	"github.com/spdx/tools-golang/spdx/v2/common"
 )
 
 func Test_convertElements(t *testing.T) {
@@ -220,6 +221,77 @@ func Test_convertElements(t *testing.T) {
 			require.Emptyf(t, diff, "mismatch (-want +got):\n%s", diff)
 		})
 	}
+}
+
+func Test_convertCommentedPackageURL(t *testing.T) {
+	d := &Document{}
+	From_v2_3(spdx.Document{
+		Packages: []*spdx.Package{
+			{
+				PackageSPDXIdentifier: "pkg-1",
+				PackageName:           "pkg-1",
+				PackageExternalReferences: []*spdx.PackageExternalReference{
+					{
+						Category:           common.CategoryPackageManager,
+						RefType:            common.TypePackageManagerPURL,
+						Locator:            "pkg:golang/example.com/foo@v1.0.0",
+						ExternalRefComment: "provenance comment",
+					},
+				},
+			},
+		},
+	}, d)
+
+	var pkg *Package
+	for _, e := range d.Elements {
+		if p, ok := e.(*Package); ok {
+			pkg = p
+		}
+	}
+	require.NotNil(t, pkg)
+	require.Empty(t, pkg.PackageURL)
+	idents := pkg.ExternalIdentifiers.ExternalIdentifiers()
+	require.Len(t, idents, 1)
+	require.Equal(t, "pkg:golang/example.com/foo@v1.0.0", idents[0].GetIdentifier())
+	require.Equal(t, "provenance comment", idents[0].GetComment())
+}
+
+func Test_convertUsesFirstUncommentedPackageURL(t *testing.T) {
+	d := &Document{}
+	From_v2_3(spdx.Document{
+		Packages: []*spdx.Package{
+			{
+				PackageSPDXIdentifier: "pkg-1",
+				PackageName:           "pkg-1",
+				PackageExternalReferences: []*spdx.PackageExternalReference{
+					{
+						Category:           common.CategoryPackageManager,
+						RefType:            common.TypePackageManagerPURL,
+						Locator:            "pkg:golang/example.com/commented@v1.0.0",
+						ExternalRefComment: "provenance comment",
+					},
+					{
+						Category: common.CategoryPackageManager,
+						RefType:  common.TypePackageManagerPURL,
+						Locator:  "pkg:golang/example.com/foo@v1.0.0",
+					},
+				},
+			},
+		},
+	}, d)
+
+	var pkg *Package
+	for _, e := range d.Elements {
+		if p, ok := e.(*Package); ok {
+			pkg = p
+		}
+	}
+	require.NotNil(t, pkg)
+	require.Equal(t, "pkg:golang/example.com/foo@v1.0.0", string(pkg.PackageURL))
+	idents := pkg.ExternalIdentifiers.ExternalIdentifiers()
+	require.Len(t, idents, 1)
+	require.Equal(t, "pkg:golang/example.com/commented@v1.0.0", idents[0].GetIdentifier())
+	require.Equal(t, "provenance comment", idents[0].GetComment())
 }
 
 func Test_documentConversion(t *testing.T) {
