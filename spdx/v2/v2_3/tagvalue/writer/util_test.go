@@ -30,3 +30,14 @@ func TestTextifyDoesNotWrapsStringWithNoNewline(t *testing.T) {
 		t.Errorf("Expected %s, got %s", want, got)
 	}
 }
+
+func TestTextifyWrapsStringWithCarriageReturn(t *testing.T) {
+	s := "this text has\ra carriage return in it"
+	want := "<text>this text has\ra carriage return in it</text>"
+
+	got := textify(s)
+
+	if want != got {
+		t.Errorf("Expected %s, got %s", want, got)
+	}
+}

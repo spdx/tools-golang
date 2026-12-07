@@ -150,6 +150,75 @@ func Test_WriteNullElements(t *testing.T) {
 	}
 }
 
+// Test_WriteCarriageReturnValues covers the same cross-format path for a text
+// value whose line breaks are a lone "\r". The reader ends a line there, so the
+// writer has to wrap the value in a <text> tag for the document to read back.
+func Test_WriteCarriageReturnValues(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// the JSON value of the package's description member
+		description string
+		// the description the round trip is expected to return
+		want string
+	}{
+		{
+			name:        "lone CR",
+			description: `line one\rline two`,
+			want:        "line one\nline two",
+		},
+		{
+			name:        "CR then a line that looks like a tag",
+			description: `line one\rPackageLicenseDeclared: GPL-3.0-only`,
+			want:        "line one\nPackageLicenseDeclared: GPL-3.0-only",
+		},
+		{
+			name:        "CRLF",
+			description: `line one\r\nline two`,
+			want:        "line one\nline two",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := fmt.Sprintf(`{
+				"SPDXID": "SPDXRef-DOCUMENT",
+				"spdxVersion": "SPDX-2.3",
+				"creationInfo": {"created": "2018-10-10T06:20:00Z", "creators": ["Person: John Doe"]},
+				"name": "carriage-returns",
+				"dataLicense": "CC0-1.0",
+				"documentNamespace": "https://example.com/carriage-returns",
+				"packages": [{"SPDXID": "SPDXRef-Package123", "name": "p1",
+					"downloadLocation": "NOASSERTION", "description": "%s"}]
+			}`, tc.description)
+
+			doc, err := spdxjson.Read(strings.NewReader(in))
+			if err != nil {
+				t.Fatalf("unable to read JSON document: %v", err)
+			}
+
+			var w bytes.Buffer
+			if err := tagvalue.Write(doc, &w); err != nil {
+				t.Fatalf("unable to write tag-value document: %v", err)
+			}
+
+			var got spdx.Document
+			if err := tagvalue.ReadInto(bytes.NewReader(w.Bytes()), &got); err != nil {
+				t.Fatalf("unable to read back the document we wrote: %v\n%s", err, w.String())
+			}
+
+			if len(got.Packages) != 1 {
+				t.Fatalf("expected 1 package, got %d:\n%s", len(got.Packages), w.String())
+			}
+			pkg := got.Packages[0]
+			if pkg.PackageDescription != tc.want {
+				t.Errorf("expected description %q, got %q", tc.want, pkg.PackageDescription)
+			}
+			// nothing after the line break may be read as a tag of its own
+			if pkg.PackageLicenseDeclared != "" {
+				t.Errorf("expected no declared license, got %q", pkg.PackageLicenseDeclared)
+			}
+		})
+	}
+}
+
 var ignores = []cmp.Option{
 	cmpopts.IgnoreUnexported(spdx.Package{}),
 	cmpopts.IgnoreFields(spdx.Document{}, "Snippets"),
