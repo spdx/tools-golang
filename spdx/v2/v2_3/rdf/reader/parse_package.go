@@ -322,7 +322,35 @@ func setPackageOriginator(pkg *spdx.Package, value string) error {
 	return nil
 }
 
-// validates the uri and sets the location if it is valid
+func isDownloadLocationValid(locationURI string) bool {
+	if isUriValid(locationURI) {
+		return true
+	}
+
+	// SPDX permits scp-like Git download locations such as
+	// git+git@git.myproject.org:MyProject, which are not valid URI references.
+	if !strings.HasPrefix(locationURI, "git+") {
+		return false
+	}
+
+	scpLikeLocation := strings.TrimPrefix(locationURI, "git+")
+	colon := strings.IndexByte(scpLikeLocation, ':')
+	if colon <= 0 || colon == len(scpLikeLocation)-1 {
+		return false
+	}
+
+	authority := scpLikeLocation[:colon]
+	if strings.ContainsAny(authority, " \t\r\n/") {
+		return false
+	}
+	if at := strings.LastIndexByte(authority, '@'); at == 0 || at == len(authority)-1 {
+		return false
+	}
+
+	return !strings.ContainsAny(scpLikeLocation[colon+1:], " \t\r\n")
+}
+
+// validates the download location and sets it if it is valid
 func setDocumentLocationFromURI(pkg *spdx.Package, locationURI string) error {
 	switch locationURI {
 	case SPDX_NOASSERTION_CAPS, SPDX_NOASSERTION_SMALL:
@@ -330,8 +358,8 @@ func setDocumentLocationFromURI(pkg *spdx.Package, locationURI string) error {
 	case SPDX_NONE_CAPS, SPDX_NONE_SMALL:
 		pkg.PackageDownloadLocation = "NONE"
 	default:
-		if !isUriValid(locationURI) {
-			return fmt.Errorf("%s is not a valid uri", locationURI)
+		if !isDownloadLocationValid(locationURI) {
+			return fmt.Errorf("%s is not a valid download location", locationURI)
 		}
 		pkg.PackageDownloadLocation = locationURI
 	}
