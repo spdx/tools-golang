@@ -9,14 +9,19 @@ import (
 )
 
 // ValidateDocument returns an error if the Document is found to be invalid, or nil if the Document is valid.
-// Currently, this only verifies that all Element IDs mentioned in Relationships exist in the Document as either a
-// Package or an UnpackagedFile.
+// Currently, this verifies that package and unpackaged file IDs are unique and do not reuse the reserved document ID,
+// and that all Element IDs mentioned in Relationships exist in the Document as either a Package or an UnpackagedFile.
 func ValidateDocument(doc *spdx.Document) error {
-	// cache a map of package IDs for quick lookups
-	validElementIDs := make(map[common.ElementID]bool)
+	// cache element IDs for quick lookups, reserving the Document element ID
+	validElementIDs := map[common.ElementID]bool{
+		common.MakeDocElementID("", "DOCUMENT").ElementRefID: true,
+	}
 	for _, docPackage := range doc.Packages {
 		if docPackage == nil {
 			continue
+		}
+		if validElementIDs[docPackage.PackageSPDXIdentifier] {
+			return fmt.Errorf("duplicate SPDX identifier %q", docPackage.PackageSPDXIdentifier)
 		}
 		validElementIDs[docPackage.PackageSPDXIdentifier] = true
 	}
@@ -25,11 +30,11 @@ func ValidateDocument(doc *spdx.Document) error {
 		if unpackagedFile == nil {
 			continue
 		}
+		if validElementIDs[unpackagedFile.FileSPDXIdentifier] {
+			return fmt.Errorf("duplicate SPDX identifier %q", unpackagedFile.FileSPDXIdentifier)
+		}
 		validElementIDs[unpackagedFile.FileSPDXIdentifier] = true
 	}
-
-	// add the Document element ID
-	validElementIDs[common.MakeDocElementID("", "DOCUMENT").ElementRefID] = true
 
 	for _, relationship := range doc.Relationships {
 		if relationship == nil {
