@@ -3,11 +3,127 @@
 package spdxlib
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/spdx/tools-golang/spdx"
 	"github.com/spdx/tools-golang/spdx/v2/common"
 )
+
+func TestDocumentDuplicateElementIDs(t *testing.T) {
+	sharedFile := &spdx.File{FileName: "shared.txt", FileSPDXIdentifier: "file"}
+	tests := []struct {
+		name          string
+		doc           *spdx.Document
+		wantDuplicate common.ElementID
+	}{
+		{
+			name: "duplicate packages",
+			doc: &spdx.Document{Packages: []*spdx.Package{
+				{PackageName: "first", PackageSPDXIdentifier: "shared"},
+				{PackageName: "second", PackageSPDXIdentifier: "shared"},
+			}},
+			wantDuplicate: "shared",
+		},
+		{
+			name: "duplicate files",
+			doc: &spdx.Document{Files: []*spdx.File{
+				{FileName: "first.txt", FileSPDXIdentifier: "shared"},
+				{FileName: "second.txt", FileSPDXIdentifier: "shared"},
+			}},
+			wantDuplicate: "shared",
+		},
+		{
+			name: "package and file collision",
+			doc: &spdx.Document{
+				Packages: []*spdx.Package{{PackageSPDXIdentifier: "shared"}},
+				Files:    []*spdx.File{{FileSPDXIdentifier: "shared"}},
+			},
+			wantDuplicate: "shared",
+		},
+		{
+			name:          "package and document collision",
+			doc:           &spdx.Document{Packages: []*spdx.Package{{PackageSPDXIdentifier: "DOCUMENT"}}},
+			wantDuplicate: "DOCUMENT",
+		},
+		{
+			name:          "file and document collision",
+			doc:           &spdx.Document{Files: []*spdx.File{{FileSPDXIdentifier: "DOCUMENT"}}},
+			wantDuplicate: "DOCUMENT",
+		},
+		{
+			name: "duplicate packages around nil entry",
+			doc: &spdx.Document{Packages: []*spdx.Package{
+				{PackageSPDXIdentifier: "shared"}, nil, {PackageSPDXIdentifier: "shared"},
+			}},
+			wantDuplicate: "shared",
+		},
+		{
+			name: "duplicate files around nil entry",
+			doc: &spdx.Document{Files: []*spdx.File{
+				{FileSPDXIdentifier: "shared"}, nil, {FileSPDXIdentifier: "shared"},
+			}},
+			wantDuplicate: "shared",
+		},
+		{
+			name: "unique identifiers with repeated names",
+			doc: &spdx.Document{
+				Packages: []*spdx.Package{
+					{PackageName: "same", PackageSPDXIdentifier: "pkg1"},
+					{PackageName: "same", PackageSPDXIdentifier: "pkg2"},
+				},
+				Files: []*spdx.File{
+					{FileName: "same.txt", FileSPDXIdentifier: "file1"},
+					{FileName: "same.txt", FileSPDXIdentifier: "file2"},
+				},
+			},
+		},
+		{
+			name: "repeated relationship references",
+			doc: &spdx.Document{
+				Packages: []*spdx.Package{{PackageSPDXIdentifier: "pkg"}},
+				Relationships: []*spdx.Relationship{
+					{RefA: common.MakeDocElementID("", "DOCUMENT"), RefB: common.MakeDocElementID("", "pkg"), Relationship: "DESCRIBES"},
+					{RefA: common.MakeDocElementID("", "pkg"), RefB: common.MakeDocElementID("", "DOCUMENT"), Relationship: "DESCRIBED_BY"},
+				},
+			},
+		},
+		{
+			name: "shared file referenced by packages",
+			doc: &spdx.Document{
+				Packages: []*spdx.Package{
+					{PackageSPDXIdentifier: "pkg1", Files: []*spdx.File{sharedFile}},
+					{PackageSPDXIdentifier: "pkg2", Files: []*spdx.File{sharedFile}},
+				},
+				Files: []*spdx.File{sharedFile},
+				Relationships: []*spdx.Relationship{
+					{RefA: common.MakeDocElementID("", "pkg1"), RefB: common.MakeDocElementID("", "file"), Relationship: "CONTAINS"},
+					{RefA: common.MakeDocElementID("", "pkg2"), RefB: common.MakeDocElementID("", "file"), Relationship: "CONTAINS"},
+				},
+			},
+		},
+		{
+			name: "nil entries with unique identifiers",
+			doc: &spdx.Document{
+				Packages: []*spdx.Package{nil, {PackageSPDXIdentifier: "pkg"}, nil},
+				Files:    []*spdx.File{nil, {FileSPDXIdentifier: "file"}, nil},
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.doc.SPDXIdentifier = "DOCUMENT"
+			err := ValidateDocument(tt.doc)
+			if tt.wantDuplicate == "" {
+				if err != nil {
+					t.Fatalf("expected valid identifiers, got: %v", err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), string(tt.wantDuplicate)) {
+				t.Fatalf("expected an error identifying duplicate %q, got: %v", tt.wantDuplicate, err)
+			}
+		})
+	}
+}
 
 func TestValidDocumentPassesValidation(t *testing.T) {
 	// set up document and some packages and relationships
