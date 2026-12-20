@@ -247,3 +247,28 @@ func TestDocumentWithNilEntriesStillCatchesBadReference(t *testing.T) {
 		t.Fatal("expected an error for a relationship pointing at a missing element")
 	}
 }
+
+func TestValidateDocumentRequiresDocumentIDForDocumentRelationships(t *testing.T) {
+	doc := &spdx.Document{
+		SPDXIdentifier: common.ElementID("OTHER"),
+		Packages: []*spdx.Package{
+			{PackageName: "pkg1", PackageSPDXIdentifier: "p1"},
+		},
+		Relationships: []*spdx.Relationship{
+			{
+				RefA:         common.MakeDocElementID("", "DOCUMENT"),
+				RefB:         common.MakeDocElementID("", "p1"),
+				Relationship: "DESCRIBES",
+			},
+		},
+	}
+
+	if err := ValidateDocument(doc); err == nil {
+		t.Errorf("expected an error for a DOCUMENT relationship when the document SPDXID is %q, got nil", doc.SPDXIdentifier)
+	}
+
+	doc.SPDXIdentifier = common.ElementID("DOCUMENT")
+	if err := ValidateDocument(doc); err != nil {
+		t.Errorf("expected no error when the document SPDXID is DOCUMENT, got %v", err)
+	}
+}

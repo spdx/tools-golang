@@ -10,7 +10,8 @@ import (
 
 // ValidateDocument returns an error if the Document is found to be invalid, or nil if the Document is valid.
 // Currently, this only verifies that all Element IDs mentioned in Relationships exist in the Document as either a
-// Package or an UnpackagedFile.
+// Package or an UnpackagedFile, or are the Document itself (SPDXRef-DOCUMENT), which is only accepted if the
+// Document's own SPDXID is DOCUMENT.
 func ValidateDocument(doc *spdx.Document) error {
 	// cache a map of package IDs for quick lookups
 	validElementIDs := make(map[common.ElementID]bool)
@@ -28,8 +29,11 @@ func ValidateDocument(doc *spdx.Document) error {
 		validElementIDs[unpackagedFile.FileSPDXIdentifier] = true
 	}
 
-	// add the Document element ID
-	validElementIDs[common.MakeDocElementID("", "DOCUMENT").ElementRefID] = true
+	// add the Document element ID, but only if the document actually declares it
+	documentID := common.MakeDocElementID("", "DOCUMENT").ElementRefID
+	if doc.SPDXIdentifier == documentID {
+		validElementIDs[documentID] = true
+	}
 
 	for _, relationship := range doc.Relationships {
 		if relationship == nil {
