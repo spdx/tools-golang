@@ -191,3 +191,45 @@ func FuzzPackageCanGetVerificationCode(f *testing.F) {
 		}
 	})
 }
+
+func TestGetVerificationCodeNormalizesUppercaseSHA1(t *testing.T) {
+	upper := []*spdx.File{
+		{
+			FileName: "a.txt",
+			Checksums: []common.Checksum{
+				{Algorithm: common.SHA1, Value: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},
+			},
+		},
+		{
+			FileName: "b.txt",
+			Checksums: []common.Checksum{
+				{Algorithm: common.SHA1, Value: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"},
+			},
+		},
+	}
+	lower := []*spdx.File{
+		{
+			FileName: "a.txt",
+			Checksums: []common.Checksum{
+				{Algorithm: common.SHA1, Value: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+			},
+		},
+		{
+			FileName: "b.txt",
+			Checksums: []common.Checksum{
+				{Algorithm: common.SHA1, Value: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
+			},
+		},
+	}
+	want, err := GetVerificationCode(lower, "")
+	if err != nil {
+		t.Fatalf("lowercase GetVerificationCode failed: %v", err)
+	}
+	got, err := GetVerificationCode(upper, "")
+	if err != nil {
+		t.Fatalf("uppercase GetVerificationCode failed: %v", err)
+	}
+	if got.Value != want.Value {
+		t.Fatalf("uppercase SHA1 mismatch: got %q, want %q", got.Value, want.Value)
+	}
+}
