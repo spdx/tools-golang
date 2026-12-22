@@ -27,7 +27,7 @@ func GetVerificationCode(files []*spdx.File, excludeFile string) (common.Package
 			// find the SHA1 hash, if present
 			for _, checksum := range f.Checksums {
 				if checksum.Algorithm == common.SHA1 {
-					shas = append(shas, checksum.Value)
+					shas = append(shas, strings.ToLower(checksum.Value))
 				}
 			}
 		}
