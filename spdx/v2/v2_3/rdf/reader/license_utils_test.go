@@ -187,6 +187,25 @@ func TestConjunctiveLicenseSet_ToLicenseString(t *testing.T) {
 	if output != expectedOutput {
 		t.Errorf("expected: %s, found %s", output, expectedOutput)
 	}
+
+	// TestCase 5: disjunctive license nested in a conjunctive license
+	// must be bracketed, since AND binds tighter than OR.
+	lic = ConjunctiveLicenseSet{
+		members: []AnyLicenseInfo{
+			DisjunctiveLicenseSet{
+				members: []AnyLicenseInfo{
+					SpecialLicense{value: "MIT"},
+					SpecialLicense{value: "Apache-2.0"},
+				},
+			},
+			SpecialLicense{value: "BSD-3-Clause"},
+		},
+	}
+	output = lic.ToLicenseString()
+	expectedOutput = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+	if output != expectedOutput {
+		t.Errorf("expected: %s, found %s", expectedOutput, output)
+	}
 }
 
 func TestDisjunctiveLicenseSet_ToLicenseString(t *testing.T) {
@@ -244,6 +263,25 @@ func TestDisjunctiveLicenseSet_ToLicenseString(t *testing.T) {
 	expectedOutput = "NOASSERTION OR LicenseRef-1 OR NONE"
 	if output != expectedOutput {
 		t.Errorf("expected: %s, found %s", output, expectedOutput)
+	}
+
+	// TestCase 5: conjunctive license nested in a disjunctive license
+	// needs no brackets, since AND binds tighter than OR.
+	lic = DisjunctiveLicenseSet{
+		members: []AnyLicenseInfo{
+			ConjunctiveLicenseSet{
+				members: []AnyLicenseInfo{
+					SpecialLicense{value: "MIT"},
+					SpecialLicense{value: "Apache-2.0"},
+				},
+			},
+			SpecialLicense{value: "BSD-3-Clause"},
+		},
+	}
+	output = lic.ToLicenseString()
+	expectedOutput = "MIT AND Apache-2.0 OR BSD-3-Clause"
+	if output != expectedOutput {
+		t.Errorf("expected: %s, found %s", expectedOutput, output)
 	}
 }
 

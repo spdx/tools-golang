@@ -80,12 +80,26 @@ func mapLicensesToStrings(licences []AnyLicenseInfo) []string {
 
 /****** Type Functions ******/
 
-// TODO: should probably add brackets while linearizing a nested license.
+// A nested DisjunctiveLicenseSet is bracketed, since AND binds tighter than OR.
 func (lic ConjunctiveLicenseSet) ToLicenseString() string {
-	return strings.Join(mapLicensesToStrings(lic.members), " AND ")
+	res := make([]string, len(lic.members))
+	for i, member := range lic.members {
+		res[i] = member.ToLicenseString()
+		var members []AnyLicenseInfo
+		switch m := member.(type) {
+		case DisjunctiveLicenseSet:
+			members = m.members
+		case *DisjunctiveLicenseSet:
+			members = m.members
+		}
+		if len(members) > 1 {
+			res[i] = "(" + res[i] + ")"
+		}
+	}
+	return strings.Join(res, " AND ")
 }
 
-// TODO: should probably add brackets while linearizing a nested license.
+// A nested ConjunctiveLicenseSet needs no brackets, since AND binds tighter than OR.
 func (lic DisjunctiveLicenseSet) ToLicenseString() string {
 	return strings.Join(mapLicensesToStrings(lic.members), " OR ")
 }
