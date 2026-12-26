@@ -104,9 +104,9 @@ func RenderDocument(doc *spdx.Document, w io.Writer) error {
 		fmt.Fprintf(w, "\n")
 	}
 
-	if len(doc.Annotations) > 0 {
+	if anns := allAnnotations(doc); len(anns) > 0 {
 		fmt.Fprintf(w, "##### Annotations\n\n")
-		for _, ann := range doc.Annotations {
+		for _, ann := range anns {
 			if ann == nil {
 				continue
 			}
