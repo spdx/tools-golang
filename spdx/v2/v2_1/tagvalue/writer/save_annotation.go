@@ -30,3 +30,32 @@ func renderAnnotation(ann *spdx.Annotation, w io.Writer) error {
 
 	return nil
 }
+
+// allAnnotations returns the document's annotations followed by those held by its
+// files and packages. Tag-value has no nesting, so each of the latter names the
+// element it belongs to.
+func allAnnotations(doc *spdx.Document) []*spdx.Annotation {
+	anns := append([]*spdx.Annotation(nil), doc.Annotations...)
+	add := func(id common.ElementID, elementAnns []spdx.Annotation) {
+		for _, ann := range elementAnns {
+			ann.AnnotationSPDXIdentifier = common.DocElementID{ElementRefID: id}
+			anns = append(anns, &ann)
+		}
+	}
+	addFiles := func(files []*spdx.File) {
+		for _, fi := range files {
+			if fi != nil {
+				add(fi.FileSPDXIdentifier, fi.Annotations)
+			}
+		}
+	}
+
+	addFiles(doc.Files)
+	for _, pkg := range doc.Packages {
+		if pkg != nil {
+			add(pkg.PackageSPDXIdentifier, pkg.Annotations)
+			addFiles(pkg.Files)
+		}
+	}
+	return anns
+}

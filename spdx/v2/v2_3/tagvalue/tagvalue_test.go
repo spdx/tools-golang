@@ -14,6 +14,7 @@ import (
 	"github.com/google/go-cmp/cmp/cmpopts"
 
 	spdxjson "github.com/spdx/tools-golang/json"
+	"github.com/spdx/tools-golang/spdx/v2/common"
 	spdx "github.com/spdx/tools-golang/spdx/v2/v2_3"
 	"github.com/spdx/tools-golang/spdx/v2/v2_3/example"
 	"github.com/spdx/tools-golang/tagvalue"
@@ -72,7 +73,21 @@ func Test_ReadWrite(t *testing.T) {
 		return
 	}
 
-	// we should be able to parse what the writer wrote, and it should be identical to the original struct we wrote
+	// tag-value keeps every annotation at the document level, with a reference to the element it is about
+	for _, fi := range want.Files {
+		for _, ann := range fi.Annotations {
+			ann.AnnotationSPDXIdentifier = common.DocElementID{ElementRefID: fi.FileSPDXIdentifier}
+			want.Annotations = append(want.Annotations, &ann)
+		}
+	}
+	for _, pkg := range want.Packages {
+		for _, ann := range pkg.Annotations {
+			ann.AnnotationSPDXIdentifier = common.DocElementID{ElementRefID: pkg.PackageSPDXIdentifier}
+			want.Annotations = append(want.Annotations, &ann)
+		}
+	}
+
+	// apart from that, we should be able to parse what the writer wrote, and it should be identical to the original struct we wrote
 	var got spdx.Document
 	err := tagvalue.ReadInto(bytes.NewReader(w.Bytes()), &got)
 	if err != nil {

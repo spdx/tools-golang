@@ -427,3 +427,57 @@ func TestSaverDocumentSkipsNilElements(t *testing.T) {
 		}
 	}
 }
+
+func TestSaverDocumentSavesPackageAndFileAnnotations(t *testing.T) {
+	ann := func(comment string) spdx.Annotation {
+		return spdx.Annotation{
+			Annotator:         common.Annotator{Annotator: "John Doe", AnnotatorType: "Person"},
+			AnnotationDate:    "2018-10-10T06:20:00Z",
+			AnnotationType:    "OTHER",
+			AnnotationComment: comment,
+		}
+	}
+	doc := &spdx.Document{
+		CreationInfo: &spdx.CreationInfo{},
+		Files: []*spdx.File{
+			nil,
+			{
+				FileSPDXIdentifier: common.ElementID("File1"),
+				Annotations:        []spdx.Annotation{ann("about the loose file")},
+			},
+		},
+		Packages: []*spdx.Package{
+			nil,
+			{
+				PackageSPDXIdentifier: common.ElementID("Package1"),
+				Annotations:           []spdx.Annotation{ann("about the package"), ann("more about the package")},
+				Files: []*spdx.File{
+					nil,
+					{
+						FileSPDXIdentifier: common.ElementID("File2"),
+						Annotations:        []spdx.Annotation{ann("about the packaged file")},
+					},
+				},
+			},
+		},
+	}
+
+	var got bytes.Buffer
+	if err := RenderDocument(doc, &got); err != nil {
+		t.Fatalf("expected nil error, got %v", err)
+	}
+
+	for _, want := range []string{
+		"SPDXREF: SPDXRef-File1\nAnnotationComment: about the loose file\n",
+		"SPDXREF: SPDXRef-Package1\nAnnotationComment: about the package\n",
+		"SPDXREF: SPDXRef-Package1\nAnnotationComment: more about the package\n",
+		"SPDXREF: SPDXRef-File2\nAnnotationComment: about the packaged file\n",
+	} {
+		if !strings.Contains(got.String(), want) {
+			t.Errorf("expected rendered document to contain %q, got:\n%s", want, got.String())
+		}
+	}
+	if len(doc.Annotations) != 0 {
+		t.Errorf("expected document annotations to stay unchanged, got %v", doc.Annotations)
+	}
+}
