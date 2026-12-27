@@ -3,6 +3,9 @@
 package v2_1
 
 import (
+	"encoding/json"
+
+	"github.com/spdx/tools-golang/json/marshal"
 	"github.com/spdx/tools-golang/spdx/v2/common"
 )
 
@@ -66,7 +69,7 @@ type Package struct {
 	// 3.14: All Licenses Info from Files: SPDX License Expression, "NONE" or "NOASSERTION"
 	// Cardinality: mandatory, one or many if filesAnalyzed is true / omitted;
 	//              zero (must be omitted) if filesAnalyzed is false
-	PackageLicenseInfoFromFiles []string `json:"licenseInfoFromFiles"`
+	PackageLicenseInfoFromFiles []string `json:"licenseInfoFromFiles,omitempty"`
 
 	// 3.15: Declared License: SPDX License Expression, "NONE" or "NOASSERTION"
 	// Cardinality: mandatory, one
@@ -101,6 +104,34 @@ type Package struct {
 
 	Annotations []Annotation `json:"annotations,omitempty"`
 }
+
+// MarshalJSON omits packageVerificationCode when it is empty, as v2_2.Package.MarshalJSON does.
+// The field is a struct value, which encoding/json's omitempty never omits, so without this an
+// empty verification code would be written as {"packageVerificationCodeValue":""}. Only the zero
+// value is affected: a verification code that was provided is always written.
+func (p Package) MarshalJSON() ([]byte, error) {
+	type pkg Package
+	p2 := pkg(p)
+
+	data, err := marshal.JSON(p2)
+	if err != nil {
+		return nil, err
+	}
+
+	if p.PackageVerificationCode.Value == "" && p.PackageVerificationCode.ExcludedFiles == nil {
+		var values map[string]interface{}
+		err = json.Unmarshal(data, &values)
+		if err != nil {
+			return nil, err
+		}
+		delete(values, "packageVerificationCode")
+		return marshal.JSON(values)
+	}
+
+	return data, nil
+}
+
+var _ json.Marshaler = (*Package)(nil)
 
 // PackageExternalReference is an External Reference to additional info
 // about a Package, as defined in section 3.21 in version 2.1 of the spec.
