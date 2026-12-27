@@ -105,6 +105,10 @@ type Package struct {
 	Annotations []Annotation `json:"annotations,omitempty"`
 }
 
+// MarshalJSON omits packageVerificationCode when it is empty, as v2_2.Package.MarshalJSON does.
+// The field is a struct value, which encoding/json's omitempty never omits, so without this an
+// empty verification code would be written as {"packageVerificationCodeValue":""}. Only the zero
+// value is affected: a verification code that was provided is always written.
 func (p Package) MarshalJSON() ([]byte, error) {
 	type pkg Package
 	p2 := pkg(p)
@@ -114,10 +118,6 @@ func (p Package) MarshalJSON() ([]byte, error) {
 		return nil, err
 	}
 
-	// remove empty packageVerificationCode entries -- omitempty has no effect since it is a
-	// non-comparable struct and not a pointer, so we manually check to determine if there is a
-	// valid value to output and omit the field if not. This is what lets a package whose files
-	// were not analyzed be written without the field, as v2_2 does.
 	if p.PackageVerificationCode.Value == "" && p.PackageVerificationCode.ExcludedFiles == nil {
 		var values map[string]interface{}
 		err = json.Unmarshal(data, &values)
