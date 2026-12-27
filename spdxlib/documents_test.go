@@ -3,11 +3,84 @@
 package spdxlib
 
 import (
+	"os"
+	"strings"
 	"testing"
 
+	"github.com/spdx/tools-golang/json"
 	"github.com/spdx/tools-golang/spdx"
 	"github.com/spdx/tools-golang/spdx/v2/common"
 )
+
+func TestValidateDocumentExternalExamples(t *testing.T) {
+	// Both sample documents refer to ToolsElement in another SPDX document.
+	for _, version := range []string{"2.2", "2.3"} {
+		t.Run(version, func(t *testing.T) {
+			f, err := os.Open("../examples/sample-docs/json/SPDXJSONExample-v" + version + ".spdx.json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			doc, err := json.Read(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := ValidateDocument(doc); err != nil {
+				t.Fatal(err)
+			}
+			doc.ExternalDocumentReferences = nil
+			if err := ValidateDocument(doc); err == nil {
+				t.Fatal("accepted a relationship after removing the external document reference")
+			}
+		})
+	}
+}
+
+func TestValidateDocumentExternalRelationships(t *testing.T) {
+	local := common.MakeDocElementID("", "pkg")
+	external := common.MakeDocElementID("tool+1.2", "library-1")
+	unknown := common.MakeDocElementID("undeclared", "pkg")
+	tests := []struct {
+		name        string
+		left, right common.DocElementID
+		wantErr     string
+	}{
+		{"external source", external, local, ""},
+		{"external target", local, external, ""},
+		{"two external endpoints", external, common.MakeDocElementID("other", "pkg"), ""},
+		{"external source and special target", external, common.MakeDocElementSpecial("NONE"), ""},
+		{"unknown source with local name", unknown, local, "undeclared"},
+		{"unknown target with local name", local, unknown, "undeclared"},
+		{"ambiguous target", local, common.MakeDocElementID("repeated", "pkg"), "multiple"},
+		{"missing element", local, common.MakeDocElementID("tool+1.2", ""), "invalid"},
+		{"invalid element", local, common.MakeDocElementID("tool+1.2", "bad+id"), "invalid"},
+		{"invalid document", common.MakeDocElementID("bad:id", "pkg"), local, "invalid"},
+		{"unknown local element", local, common.MakeDocElementID("", "library-1"), "no such package"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			doc := &spdx.Document{
+				SPDXIdentifier: "DOCUMENT",
+				Packages:       []*spdx.Package{{PackageSPDXIdentifier: "pkg"}},
+				ExternalDocumentReferences: []spdx.ExternalDocumentRef{
+					{DocumentRefID: "tool+1.2"}, {DocumentRefID: "other"},
+					{DocumentRefID: "repeated", URI: "https://example.org/one"},
+					{DocumentRefID: "repeated", URI: "https://example.org/two"},
+				},
+				Relationships: []*spdx.Relationship{
+					{RefA: test.left, RefB: test.right, Relationship: "DEPENDS_ON"},
+				},
+			}
+			err := ValidateDocument(doc)
+			if test.wantErr == "" && err != nil {
+				t.Fatal(err)
+			}
+			if test.wantErr != "" && (err == nil || !strings.Contains(err.Error(), test.wantErr)) {
+				t.Errorf("ValidateDocument() error = %v, want error containing %q", err, test.wantErr)
+			}
+		})
+	}
+}
 
 func TestValidDocumentPassesValidation(t *testing.T) {
 	// set up document and some packages and relationships

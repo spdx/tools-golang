@@ -3,14 +3,22 @@ package spdxlib
 
 import (
 	"fmt"
+	"regexp"
 
 	"github.com/spdx/tools-golang/spdx"
 	"github.com/spdx/tools-golang/spdx/v2/common"
 )
 
-// ValidateDocument returns an error if the Document is found to be invalid, or nil if the Document is valid.
-// Currently, this only verifies that all Element IDs mentioned in Relationships exist in the Document as either a
-// Package or an UnpackagedFile.
+// SPDX 2.3 sections 6.6 and 11.1 allow '+' in a document reference
+// identifier but not in an element identifier.
+var (
+	documentRefIDPattern = regexp.MustCompile(`^[a-zA-Z0-9.+-]+$`)
+	elementRefIDPattern  = regexp.MustCompile(`^[a-zA-Z0-9.-]+$`)
+)
+
+// ValidateDocument checks that local relationship endpoints refer to the
+// document, a package or an unpackaged file. For external endpoints, it checks
+// the identifiers and the local declaration without loading the other document.
 func ValidateDocument(doc *spdx.Document) error {
 	// cache a map of package IDs for quick lookups
 	validElementIDs := make(map[common.ElementID]bool)
@@ -31,6 +39,32 @@ func ValidateDocument(doc *spdx.Document) error {
 	// add the Document element ID
 	validElementIDs[common.MakeDocElementID("", "DOCUMENT").ElementRefID] = true
 
+	externalDocs := make(map[common.DocumentID]int, len(doc.ExternalDocumentReferences))
+	for _, ref := range doc.ExternalDocumentReferences {
+		externalDocs[ref.DocumentRefID]++
+	}
+
+	checkElement := func(ref common.DocElementID) error {
+		if ref.DocumentRefID == "" {
+			if !validElementIDs[ref.ElementRefID] {
+				return fmt.Errorf("%s used in relationship but no such package exists", ref.ElementRefID)
+			}
+			return nil
+		}
+		if !documentRefIDPattern.MatchString(string(ref.DocumentRefID)) ||
+			!elementRefIDPattern.MatchString(string(ref.ElementRefID)) {
+			return fmt.Errorf("invalid external relationship reference %q", common.RenderDocElementID(ref))
+		}
+		switch externalDocs[ref.DocumentRefID] {
+		case 0:
+			return fmt.Errorf("%s refers to an undeclared external document", common.RenderDocElementID(ref))
+		case 1:
+			return nil
+		default:
+			return fmt.Errorf("%s matches multiple external document declarations", common.RenderDocElementID(ref))
+		}
+	}
+
 	for _, relationship := range doc.Relationships {
 		if relationship == nil {
 			continue
@@ -42,8 +76,8 @@ func ValidateDocument(doc *spdx.Document) error {
 		if relationship.RefA.SpecialID != "" {
 			return fmt.Errorf("%s is not allowed on the left side of a relationship", relationship.RefA.SpecialID)
 		}
-		if !validElementIDs[relationship.RefA.ElementRefID] {
-			return fmt.Errorf("%s used in relationship but no such package exists", string(relationship.RefA.ElementRefID))
+		if err := checkElement(relationship.RefA); err != nil {
+			return err
 		}
 
 		// The right side may be a defined element or one of the permitted
@@ -52,8 +86,8 @@ func ValidateDocument(doc *spdx.Document) error {
 			if relationship.RefB.SpecialID != "NONE" && relationship.RefB.SpecialID != "NOASSERTION" {
 				return fmt.Errorf("%s is not a valid relationship reference", relationship.RefB.SpecialID)
 			}
-		} else if !validElementIDs[relationship.RefB.ElementRefID] {
-			return fmt.Errorf("%s used in relationship but no such package exists", string(relationship.RefB.ElementRefID))
+		} else if err := checkElement(relationship.RefB); err != nil {
+			return err
 		}
 	}
 
