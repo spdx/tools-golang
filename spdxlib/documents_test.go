@@ -3,13 +3,17 @@
 package spdxlib
 
 import (
+	"bytes"
 	"os"
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/spdx/tools-golang/json"
 	"github.com/spdx/tools-golang/spdx"
 	"github.com/spdx/tools-golang/spdx/v2/common"
+	"github.com/spdx/tools-golang/tagvalue"
 )
 
 func TestValidateDocumentExternalExamples(t *testing.T) {
@@ -34,6 +38,53 @@ func TestValidateDocumentExternalExamples(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestExternalRelationshipRoundTrip(t *testing.T) {
+	for _, version := range []string{"2.2", "2.3"} {
+		sample, err := os.ReadFile("../examples/sample-docs/json/SPDXJSONExample-v" + version + ".spdx.json")
+		require.NoError(t, err)
+
+		for _, id := range []string{"spdx-tool-1.2", "tool+1.2"} {
+			t.Run(version+"/"+id, func(t *testing.T) {
+				input := bytes.ReplaceAll(sample, []byte("DocumentRef-spdx-tool-1.2"), []byte("DocumentRef-"+id))
+				doc, err := json.Read(bytes.NewReader(input))
+				require.NoError(t, err)
+				checkExternalRelationship(t, doc, id)
+
+				var tv bytes.Buffer
+				require.NoError(t, tagvalue.Write(doc, &tv))
+				doc, err = tagvalue.Read(&tv)
+				require.NoError(t, err)
+				checkExternalRelationship(t, doc, id)
+
+				var out bytes.Buffer
+				require.NoError(t, json.Write(doc, &out))
+				doc, err = json.Read(&out)
+				require.NoError(t, err)
+				checkExternalRelationship(t, doc, id)
+
+				doc.ExternalDocumentReferences[0].DocumentRefID = "other"
+				require.ErrorContains(t, ValidateDocument(doc), "undeclared")
+			})
+		}
+	}
+}
+
+func checkExternalRelationship(t *testing.T, doc *spdx.Document, id string) {
+	t.Helper()
+	require.NoError(t, ValidateDocument(doc))
+
+	// Validation alone would miss a reader changing both IDs in the same way.
+	require.Len(t, doc.ExternalDocumentReferences, 1)
+	require.Equal(t, common.DocumentID(id), doc.ExternalDocumentReferences[0].DocumentRefID)
+	want := common.MakeDocElementID(id, "ToolsElement")
+	for _, rel := range doc.Relationships {
+		if rel.Relationship == "COPY_OF" && rel.RefB == want {
+			return
+		}
+	}
+	t.Fatalf("missing COPY_OF relationship to %s", common.RenderDocElementID(want))
 }
 
 func TestValidateDocumentExternalRelationships(t *testing.T) {
