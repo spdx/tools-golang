@@ -4,8 +4,10 @@ package reporter
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
+	spdxjson "github.com/spdx/tools-golang/json"
 	"github.com/spdx/tools-golang/spdx"
 )
 
@@ -129,5 +131,57 @@ func TestNilPackageReturnsZeroCountsOfLicenses(t *testing.T) {
 	}
 	if len(foundCounts) != 0 {
 		t.Fatalf("expected %v, got %v", 0, len(foundCounts))
+	}
+}
+
+// A Package whose Files slice contains a nil element (as json.Read produces
+// for a `null` entry in a 2.3 document's "files" array) must not panic the
+// reporter. Nil files are treated as absent, matching the handling in
+// spdxlib and licensediff.
+func TestReporterSkipsNilFilesFromParsedDocument(t *testing.T) {
+	const docWithNullFile = `{
+ "spdxVersion": "SPDX-2.3",
+ "dataLicense": "CC0-1.0",
+ "SPDXID": "SPDXRef-DOCUMENT",
+ "name": "nil-file-report",
+ "documentNamespace": "https://example.com/nil-file-report",
+ "creationInfo": {"created": "2020-01-01T00:00:00Z", "creators": ["Tool: test"]},
+ "packages": [
+  {
+   "name": "p",
+   "SPDXID": "SPDXRef-Package",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": true,
+   "files": [
+     null,
+     {"fileName": "a", "SPDXID": "SPDXRef-File0", "licenseConcluded": "MIT"},
+     {"fileName": "b", "SPDXID": "SPDXRef-File1", "licenseConcluded": "NOASSERTION"}
+   ]
+  }
+ ]
+}`
+
+	doc, err := spdxjson.Read(strings.NewReader(docWithNullFile))
+	if err != nil {
+		t.Fatalf("json.Read returned an unexpected error: %v", err)
+	}
+	pkg := doc.Packages[0]
+	if len(pkg.Files) != 3 || pkg.Files[0] != nil {
+		t.Fatalf("expected a nil element in parsed Files, got %#v", pkg.Files)
+	}
+
+	// Count directly: one real license found, one NOASSERTION, nil ignored.
+	totalFound, totalNotFound, foundCounts := countLicenses(pkg)
+	if totalFound != 1 || totalNotFound != 1 {
+		t.Fatalf("expected found=1 notFound=1, got found=%d notFound=%d", totalFound, totalNotFound)
+	}
+	if foundCounts["MIT"] != 1 {
+		t.Fatalf("expected one MIT file, got %d", foundCounts["MIT"])
+	}
+
+	// Generate must not panic and must succeed.
+	var b bytes.Buffer
+	if err := Generate(pkg, &b); err != nil {
+		t.Fatalf("Generate returned an unexpected error: %v", err)
 	}
 }

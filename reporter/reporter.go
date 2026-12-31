@@ -63,6 +63,9 @@ func countLicenses(pkg *spdx.Package) (int, int, map[string]int) {
 	totalNotFound := 0
 	foundCounts := map[string]int{}
 	for _, f := range pkg.Files {
+		if f == nil {
+			continue
+		}
 		if f.LicenseConcluded == "" || f.LicenseConcluded == "NOASSERTION" {
 			totalNotFound++
 		} else {
