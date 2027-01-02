@@ -952,6 +952,26 @@ func TestParserSetsFilesAnalyzedTagsCorrectly(t *testing.T) {
 	}
 }
 
+func TestParserFailsIfInvalidFilesAnalyzedValue(t *testing.T) {
+	parser := tvParser{
+		doc: &spdx.Document{Packages: []*spdx.Package{}},
+		st:  psPackage,
+		pkg: &spdx.Package{},
+	}
+
+	// start with Package Name
+	err := parser.parsePairFromPackage("PackageName", "p1")
+	if err != nil {
+		t.Errorf("expected nil error, got %v", err)
+	}
+	// a value that is neither "true" nor "false" must be rejected rather
+	// than silently left at the default of true
+	err = parser.parsePairFromPackage("FilesAnalyzed", "FALSE")
+	if err == nil {
+		t.Errorf("expected non-nil error, got nil")
+	}
+}
+
 func TestParserFailsIfInvalidPackageChecksumFormat(t *testing.T) {
 	parser := tvParser{
 		doc: &spdx.Document{Packages: []*spdx.Package{}},
